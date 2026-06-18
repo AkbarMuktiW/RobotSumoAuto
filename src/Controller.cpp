@@ -3,7 +3,6 @@
 
 void Controller::begin() {
     pinMode(BUTTON_PIN, INPUT_PULLUP);
-
     _lastRawState = digitalRead(BUTTON_PIN);
     _stableState  = _lastRawState;
     _lastDebounceTime = 0;
@@ -13,7 +12,6 @@ void Controller::begin() {
 
 void Controller::update() {
     bool raw = digitalRead(BUTTON_PIN);
-
     // debouncing
     if (raw != _lastRawState) {
         _lastDebounceTime = millis();
@@ -27,7 +25,8 @@ void Controller::update() {
                 if (_mode == RobotMode::OFF) {
                     _mode = RobotMode::COUNTDOWN;
                     _countdownStartTime = millis();
-                } else {
+                }
+                else {
                     _mode = RobotMode::OFF;
                 }
             }
@@ -46,10 +45,14 @@ RobotMode Controller::getMode() const {
 }
 
 unsigned long Controller::getCountdownRemainingMs() const {
-    if (_mode != RobotMode::COUNTDOWN) return 0;
+    if (_mode != RobotMode::COUNTDOWN) {
+        return 0;
+    }
 
     unsigned long elapsed = millis() - _countdownStartTime;
-    if (elapsed >= START_DELAY_MS) return 0;
+    if (elapsed >= START_DELAY_MS) {
+        return 0;
+    }
 
     return START_DELAY_MS - elapsed;
 }

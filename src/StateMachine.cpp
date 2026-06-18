@@ -3,12 +3,10 @@
 
 StateMachine::StateMachine(MotorN20& motorLeft, MotorN20& motorRight,
                             GarisTCRT5000& sensorGaris,
-                            Ultrasonik& sensorUltrasonik,
                             LaserVL53L0X& sensorLaser,
                             Controller& controller)
     : _motorLeft(motorLeft), _motorRight(motorRight),
       _sensorGaris(sensorGaris),
-      _sensorUltrasonik(sensorUltrasonik),
       _sensorLaser(sensorLaser),
       _controller(controller),
       _currentState(RobotState::IDLE),
@@ -21,7 +19,6 @@ StateMachine::StateMachine(MotorN20& motorLeft, MotorN20& motorRight,
 void StateMachine::update() {
     _controller.update();
     _sensorGaris.update();
-    _sensorUltrasonik.update();
     _sensorLaser.update();
 
     RobotMode mode = _controller.getMode();
@@ -47,27 +44,16 @@ void StateMachine::update() {
         return;
     }
 
-    bool  laserDetected = _sensorLaser.isTargetDetected();
-    uint16_t laserDist   = _sensorLaser.getDistanceMM();
-
-    float distFront = _sensorUltrasonik.getDistanceCM(UltrasonicSide::FRONT);
-    float distLeft  = _sensorUltrasonik.getDistanceCM(UltrasonicSide::LEFT);
-    float distRight = _sensorUltrasonik.getDistanceCM(UltrasonicSide::RIGHT);
-
-    bool ultrasonicDetected =
-        (distFront < ULTRASONIC_DETECTION_RANGE_CM) ||
-        (distLeft  < ULTRASONIC_DETECTION_RANGE_CM) ||
-        (distRight < ULTRASONIC_DETECTION_RANGE_CM);
-
-    bool attackCondition =
-        (laserDetected && laserDist <= LASER_ATTACK_THRESHOLD_MM) ||
-        (distFront <= ATTACK_DISTANCE_CM_ULTRASONIC);
-
-    if (attackCondition) {
+    bool frontDetected = _sensorLaser.isTargetDetected(LaserPosition::FRONT);
+    bool leftDetected  = _sensorLaser.isTargetDetected(LaserPosition::LEFT);
+    bool rightDetected = _sensorLaser.isTargetDetected(LaserPosition::RIGHT);
+    if (frontDetected) {
         _currentState = RobotState::ATTACKING;
-    } else if (laserDetected || ultrasonicDetected) {
+    }
+    else if (leftDetected || rightDetected) {
         _currentState = RobotState::TRACKING;
-    } else {
+    }
+    else {
         _currentState = RobotState::SEARCHING;
     }
 
@@ -97,24 +83,24 @@ void StateMachine::handleSearching() {
 
 // Handler TRacking
 void StateMachine::handleTracking() {
-    bool laserDetected = _sensorLaser.isTargetDetected();
+    bool leftDetected  = _sensorLaser.isTargetDetected(LaserPosition::LEFT);
+    bool rightDetected = _sensorLaser.isTargetDetected(LaserPosition::RIGHT);
 
-    float distFront = _sensorUltrasonik.getDistanceCM(UltrasonicSide::FRONT);
-    float distLeft  = _sensorUltrasonik.getDistanceCM(UltrasonicSide::LEFT);
-    float distRight = _sensorUltrasonik.getDistanceCM(UltrasonicSide::RIGHT);
-
-    if (laserDetected) {
-        setMotors(TRACK_SPEED, TRACK_SPEED);
+    if (leftDetected && !rightDetected) {
+        setMotors(-TRACK_SPIN_SPEED, TRACK_SPIN_SPEED);
     }
-    else if (distFront < ULTRASONIC_DETECTION_RANGE_CM &&
-             distFront <= distLeft && distFront <= distRight) {
-        setMotors(TRACK_SPEED, TRACK_SPEED);
-    }
-    else if (distLeft < distRight) {
-        setMotors(TRACK_TURN_SPEED_INNER, TRACK_TURN_SPEED_OUTER);
+    else if (rightDetected && !leftDetected) {
+        setMotors(TRACK_SPIN_SPEED, -TRACK_SPIN_SPEED);
     }
     else {
-        setMotors(TRACK_TURN_SPEED_OUTER, TRACK_TURN_SPEED_INNER);
+        uint16_t leftDist  = _sensorLaser.getDistanceMM(LaserPosition::LEFT);
+        uint16_t rightDist = _sensorLaser.getDistanceMM(LaserPosition::RIGHT);
+        if (leftDist <= rightDist) {
+            setMotors(-TRACK_SPIN_SPEED, TRACK_SPIN_SPEED);
+        }
+        else {
+            setMotors(TRACK_SPIN_SPEED, -TRACK_SPIN_SPEED);
+        }
     }
 }
 
@@ -137,7 +123,8 @@ void StateMachine::startEvasion() {
     if (fl || fr) {
         _evadeLineAtFront = true;
         _evadeTurnDirection = fl ? 1 : -1;
-    } else {
+    }
+    else {
         _evadeLineAtFront = false;
         _evadeTurnDirection = bl ? 1 : -1;
     }
@@ -151,7 +138,8 @@ void StateMachine::handleEvading() {
         case EvadeStep::REVERSE:
             if (_evadeLineAtFront) {
                 setMotors(-EVADE_SPEED, -EVADE_SPEED);
-            } else {
+            }
+            else {
                 setMotors(EVADE_SPEED, EVADE_SPEED);
             }
 

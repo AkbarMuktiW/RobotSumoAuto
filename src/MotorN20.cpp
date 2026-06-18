@@ -14,11 +14,11 @@ void MotorN20::begin() {
 
 void MotorN20::setSpeed(int speed) {
     speed = constrain(speed, -255, 255);
-
     if (speed >= 0) {
         digitalWrite(_dirPin, HIGH);
         ledcWrite(_pwmChannel, speed);
-    } else {
+    }
+    else {
         // duty cycle
         digitalWrite(_dirPin, LOW);
         ledcWrite(_pwmChannel, -speed);
